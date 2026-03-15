@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>Notebook</title>
+
+  <!-- 手書き丸フォント -->
+  <link href="https://fonts.googleapis.com/css2?family=Kosugi+Maru&display=swap" rel="stylesheet">
+
+  <style>
+    body {
+      display: flex;
+      margin: 0;
+      background: #f2f2e9;
+      font-family: "Kosugi Maru", sans-serif;
+    }
+
+    /* -------------------------
+       サイドバー
+    ------------------------- */
+    .sidebar {
+      width: 260px;
+      padding: 16px;
+      background: #fafafa;
+      border-right: 1px solid #ddd;
+      box-sizing: border-box;
+      font-family: "Kosugi Maru", sans-serif;
+    }
+
+    .save-info {
+      font-size: 12px;
+      color: #666;
+      margin-bottom: 12px;
+      background: #eef9ff;
+      padding: 6px;
+      border-radius: 4px;
+      border: 1px solid #cde7f5;
+      font-family: "Kosugi Maru", sans-serif;
+    }
+
+    .sidebar button {
+      width: 100%;
+      padding: 8px;
+      margin-bottom: 10px;
+      border: none;
+      background: #ddd;
+      border-radius: 4px;
+      cursor: pointer;
+      font-family: "Kosugi Maru", sans-serif;
+    }
+
+    .list-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px;
+      border-radius: 4px;
+      margin-bottom: 4px;
+      cursor: pointer;
+      font-family: "Kosugi Maru", sans-serif;
+    }
+
+    .list-item.active {
+      background: #d0eaff;
+    }
+
+    .delete-btn {
+      color: #c00;
+      cursor: pointer;
+      margin-left: 6px;
+    }
+
+    .edit-input {
+      width: 80%;
+      padding: 2px;
+      font-size: 14px;
+      font-family: "Kosugi Maru", sans-serif;
+    }
+
+    /* -------------------------
+       ノート本体
+    ------------------------- */
+    .notebook {
+      flex: 1;
+      padding: 40px;
+      margin: 20px;
+      border-radius: 8px;
+      background: white;
+      box-shadow: 0 0 10px rgba(0,0,0,0.1);
+      background-image: repeating-linear-gradient(
+        to bottom,
+        white 0px,
+        white 28px,
+        #e6e6e6 29px
+      );
+      box-sizing: border-box;
+      font-family: "Kosugi Maru", sans-serif;
+    }
+
+    .title {
+      width: 100%;
+      font-size: 28px;
+      border: 2px solid #cce0ff;
+      padding: 10px;
+      margin-bottom: 20px;
+      background: #f7fbff;
+      border-radius: 6px;
+      outline: none;
+      font-family: "Kosugi Maru", sans-serif;
+    }
+
+    .content {
+      min-height: 500px;
+      font-size: 18px;
+      line-height: 28px;
+      outline: none;
+      font-family: "Kosugi Maru", sans-serif;
+    }
+
+    /* -------------------------
+       ツールバー
+    ------------------------- */
+    .toolbar {
+      margin-top: 20px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-family: "Kosugi Maru", sans-serif;
+    }
+
+    .toolbar select,
+    .toolbar button {
+      padding: 6px 10px;
+      border: none;
+      background: #ddd;
+      border-radius: 4px;
+      cursor: pointer;
+      font-family: "Kosugi Maru", sans-serif;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- -------------------------
+       サイドバー
+  ------------------------- -->
+  <div class="sidebar">
+
+    <div class="save-info">
+      このノートは <strong>自動でブラウザに保存</strong> されます。
+      <br>（データはあなたのPC内に保存）
+    </div>
+
+    <button onclick="createPage()">＋ 新規ページ</button>
+    <ul id="pageList"></ul>
+
+  </div>
+
+  <!-- -------------------------
+       ノート本体
+    ------------------------- -->
+  <div class="notebook">
+    <input class="title" placeholder="ここにページタイトルを書く…" />
+    <div id="content" class="content" contenteditable="true"></div>
+
+    <!-- ツールバー -->
+    <div class="toolbar">
+
+      <!-- マーカー色 -->
+      <select onchange="highlightColor(this.value)">
+        <option value="">マーカー色</option>
+        <option value="yellow">黄</option>
+        <option value="lightgreen">緑</option>
+        <option value="lightskyblue">青</option>
+        <option value="pink">ピンク</option>
+      </select>
+
+      <!-- 文字色 -->
+      <select onchange="textColor(this.value)">
+        <option value="">文字色</option>
+        <option value="black">黒</option>
+        <option value="red">赤</option>
+        <option value="blue">青</option>
+        <option value="green">緑</option>
+      </select>
+
+      <!-- 文字サイズ -->
+      <select onchange="textSize(this.value)">
+        <option value="">文字サイズ</option>
+        <option value="3">小</option>
+        <option value="4">中</option>
+        <option value="5">大</option>
+      </select>
+
+      <!-- フォント選択肢は削除済み -->
+
+      <button onclick="insertBox()">ポイント枠</button>
+      <button onclick="exportJSON()">JSONエクスポート</button>
+    </div>
+  </div>
+
+  <!-- -------------------------
+       JavaScript
+    ------------------------- -->
+  <script>
+    let pages = [];
+    let currentPageId = null;
+
+    window.addEventListener("load", () => {
+      loadAll();
+      if (pages.length === 0) createPage();
+      currentPageId = pages[0].id;
+      loadPage(currentPageId);
+      renderPageList();
+    });
+
+    function createPage() {
+      const id = Date.now();
+      pages.push({ id, title: "新しいページ", content: "" });
+      currentPageId = id;
+      saveAll();
+      renderPageList();
+      loadPage(id);
+    }
+
+    function deletePage(id) {
+      pages = pages.filter(p => p.id !== id);
+      if (pages.length > 0) {
+        currentPageId = pages[0].id;
+        loadPage(currentPageId);
+      } else {
+        currentPageId = null;
+        document.querySelector(".title").value = "";
+        document.getElementById("content").innerHTML = "";
+      }
+      saveAll();
+      renderPageList();
+    }
+
+    function loadPage(id) {
+      currentPageId = id;
+      const page = pages.find(p => p.id === id);
+      document.querySelector(".title").value = page.title;
+      document.getElementById("content").innerHTML = page.content;
+      renderPageList();
+    }
+
+    function saveCurrentPage() {
+      if (!currentPageId) return;
+      const page = pages.find(p => p.id === currentPageId);
+      page.title = document.querySelector(".title").value;
+      page.content = document.getElementById("content").innerHTML;
+      saveAll();
+      renderPageList();
+    }
+
+    function saveAll() {
+      localStorage.setItem("notebook-pages", JSON.stringify(pages));
+    }
+
+    function loadAll() {
+      const saved = localStorage.getItem("notebook-pages");
+      if (saved) pages = JSON.parse(saved);
+    }
+
+    function renderPageList() {
+      const list = document.getElementById("pageList");
+      list.innerHTML = "";
+      pages.forEach(page => {
+        const li = document.createElement("li");
+        li.className = "list-item" + (page.id === currentPageId ? " active" : "");
+        const titleSpan = document.createElement("span");
+        titleSpan.textContent = page.title;
+        titleSpan.onclick = () => loadPage(page.id);
+
+        titleSpan.ondblclick = () => {
+          const input = document.createElement("input");
+          input.className = "edit-input";
+          input.value = page.title;
+
+          input.onblur = () => {
+            page.title = input.value;
+            saveAll();
+            renderPageList();
+          };
+          input.onkeydown = (e) => {
+            if (e.key === "Enter") {
+              page.title = input.value;
+              saveAll();
+              renderPageList();
+            }
+          };
+
+          li.replaceChild(input, titleSpan);
+          input.focus();
+        };
+
+        const del = document.createElement("span");
+        del.textContent = "🗑";
+        del.className = "delete-btn";
+        del.onclick = (e) => {
+          e.stopPropagation();
+          deletePage(page.id);
+        };
+
+        li.appendChild(titleSpan);
+        li.appendChild(del);
+        list.appendChild(li);
+      });
+    }
+
+    function exportJSON() {
+      const data = { pages, exportedAt: new Date().toISOString() };
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `notebook.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      document.querySelector(".title").addEventListener("input", saveCurrentPage);
+      document.getElementById("content").addEventListener("input", saveCurrentPage);
+    });
+
+    function highlightColor(color) {
+      if (!color) return;
+      document.execCommand("backColor", false, color);
+      saveCurrentPage();
+    }
+
+    function textColor(color) {
+      if (!color) return;
+      document.execCommand("foreColor", false, color);
+      saveCurrentPage();
+    }
+
+    function textSize(size) {
+      if (!size) return;
+      document.execCommand("fontSize", false, size);
+      saveCurrentPage();
+    }
+
+    function insertBox() {
+      const box = document.createElement("div");
+      box.textContent = "ポイント：ここに重要事項を書く";
+      box.style.border = "2px solid #ff6666";
+      box.style.padding = "10px";
+      box.style.margin = "10px 0";
+      box.style.background = "#fff7f7";
+      box.style.fontFamily = "'Kosugi Maru', sans-serif";
+
+      const sel = window.getSelection();
+      if (!sel.rangeCount) return;
+      const range = sel.getRangeAt(0);
+      range.insertNode(box);
+
+      saveCurrentPage();
+    }
+  </script>
+</body>
+</html>
